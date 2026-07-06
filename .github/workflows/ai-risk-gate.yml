@@ -1,0 +1,32 @@
+name: AI Risk Gate
+on:
+  pull_request:
+    branches: [main]
+jobs:
+  ai-review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Get diff
+        run: git diff origin/main...HEAD > diff.txt
+      - name: Call Groq API
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: |
+          pip install requests
+          python3 - <<'EOF'
+          import os, requests
+          diff = open("diff.txt").read()[:6000]
+          prompt = f"""You are a senior DevOps reviewer. Rate this diff's deployment
+          risk as LOW, MEDIUM, or HIGH in one word, then one sentence reason.
+          Diff:\n{diff}"""
+          resp = requests.post(
+            "https://api.groq.com/openai/v1/chat/completions",
+            headers={"Authorization": f"Bearer {os.environ['GROQ_API_KEY']}"},
+            json={"model": "llama-3.3-70b-versatile",
+                  "messages": [{"role": "user", "content": prompt}]}
+          )
+          print(resp.json()["choices"][0]["message"]["content"])
+          EOF
